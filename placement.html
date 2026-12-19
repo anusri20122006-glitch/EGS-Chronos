@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Placement &amp; Training Cell | EGS Chronos</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main><div class="container">
+  <div class="page-head">
+    <div class="eyebrow">Placement &amp; Training Cell</div>
+    <h1>Campus Placements &amp; Interviews.</h1>
+    <p id="pageSub">Connecting verified student skills and achievements with campus recruitment opportunities.</p>
+  </div>
+  <div id="placementRoot"><div class="empty" style="margin-bottom:60px">Loading Placement &amp; Training Cell...</div></div>
+</div></main>
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav("placement"); renderFooter();
+  const root = document.getElementById("placementRoot");
+  let me = null;
+  let stuTab = "drives";
+  let facTab = "drives";
+  let selectedJobId = null;
+
+  /* ============================================================
+     UNAUTHENTICATED VIEW
+     ============================================================ */
+  function renderGuest() {
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:60px;max-width:740px">
+        <div class="side-title">Unified Student &amp; Faculty Access</div>
+        <h2 style="color:var(--navy);margin-bottom:8px">Sign in to access Placement &amp; Training Cell</h2>
+        <p class="muted" style="margin-bottom:18px">
+          Students see campus recruitment drives matching their CGPA, department, graduation year, and backlog eligibility, apply directly, and track interview invitations.
+          Authorized placement faculty can publish company requirements, filter eligible students, and send automated interview email invitations.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn btn-dark" href="login.html">Login to Continue &rarr;</a>
+          <a class="btn" href="register.html">Create Profile</a>
+        </div>
+      </div>`;
+  }
+
+  /* ============================================================
+     STUDENT PLACEMENT VIEW
+     ============================================================ */
+  async function renderStudentPlacement() {
+    pageSub.textContent = "Campus opportunities matched to your academic eligibility, skills, and applications.";
+    root.innerHTML = `
+      <div class="card" style="margin-bottom:20px;border-left:4px solid var(--gold)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+          <div>
+            <div class="side-title" style="margin:0">My Placement Eligibility Profile</div>
+            <h3 style="color:var(--navy)">${esc(me.name)} <span class="muted" style="font-weight:500">(${esc(me.registerNumber || "-")})</span></h3>
+            <div class="muted">${esc(me.dept)} &middot; ${esc(me.year)} &middot; Grad: <b>${esc(me.graduationYear || "-")}</b> &middot; CGPA: <b>${esc(me.cgpa)}</b> &middot; Backlogs: <b>${esc(me.activeBacklogs)}</b></div>
+            <div class="chips" style="margin-top:8px">${(me.skills || []).map(s => `<span class="chip">${esc(s)}</span>`).join("") || '<span class="muted">No skills listed yet</span>'}</div>
+          </div>
+          <a class="btn btn-sm" href="dashboard.html">Update Profile &amp; CGPA</a>
+        </div>
+      </div>
+      <div class="tabs">
+        <button class="tab ${stuTab === "drives" ? "active" : ""}" id="tStuDrives">Eligible Campus Drives</button>
+        <button class="tab ${stuTab === "invites" ? "active" : ""}" id="tStuInvites">Interview Invitation History</button>
+      </div>
+      <div id="stuBody" style="margin-bottom:60px"><div class="empty">Loading...</div></div>`;
+
+    document.getElementById("tStuDrives").onclick = () => { stuTab = "drives"; renderStudentPlacement(); };
+    document.getElementById("tStuInvites").onclick = () => { stuTab = "invites"; renderStudentPlacement(); };
+
+    if (stuTab === "drives") await loadStudentDrives();
+    else await loadStudentInvites();
+  }
+
+  async function loadStudentDrives() {
+    const res = await fetchStudentOpportunities();
+    const box = document.getElementById("stuBody");
+    if (!res.ok) { box.innerHTML = `<div class="empty">${esc(res.msg)}</div>`; return; }
+    const list = res.opportunities || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">No active campus recruitment opportunities currently match your eligibility criteria (department, CGPA, backlogs, graduation year).</div>';
+      return;
+    }
+    box.innerHTML = '<div style="display:grid;gap:18px">' + list.map(j => {
+      const logo = j.companyLogo
+        ? `<img src="${esc(j.companyLogo)}" alt="${esc(j.companyName)}">`
+        : esc(initials(j.companyName));
+      const deadlineText = j.applicationDeadline ? new Date(j.applicationDeadline).toLocaleString("en-IN") : "Open";
+      const statusBadge = j.applicationStatus
+        ? `<span class="badge ${esc(j.applicationStatus)}">${esc(j.applicationStatus.toUpperCase())}</span>`
+        : '<span class="badge verified">ELIGIBLE</span>';
+      const actionBtn = j.applicationStatus
+        ? `<span class="muted">Applied${j.appliedAt ? " on " + prettyDate(j.appliedAt) : ""}</span>`
+        : `<button class="btn btn-blue btn-sm" onclick="applyDrive(${j.id})">Apply for Interview &rarr;</button>`;
+
+      return `<div class="card drive-card">
+        <div class="drive-head">
+          <div style="display:flex;gap:14px;align-items:center">
+            <div class="company-logo">${logo}</div>
+            <div>
+              <h3 style="color:var(--navy)">${esc(j.jobRole)}</h3>
+              <div class="muted"><b>${esc(j.companyName)}</b>${j.packageLpa ? " &middot; " + esc(j.packageLpa) : ""}${j.companyLocation ? " &middot; " + esc(j.companyLocation) : ""}</div>
+            </div>
+          </div>
+          ${statusBadge}
+        </div>
+        ${j.description ? `<p style="font-size:.9rem">${esc(j.description)}</p>` : ""}
+        <div class="meta-grid">
+          <div><b>Eligibility</b>Min CGPA: ${esc(j.minCgpa)} &middot; Max Backlogs: ${esc(j.maxBacklogs)} &middot; Batch: ${esc(j.graduationYear || "Any")}</div>
+          <div><b>Interview Schedule</b>${esc(prettyDate(j.interviewDate) || "TBA")} ${j.interviewTime ? "&middot; " + esc(j.interviewTime) : ""}<br>Venue: ${esc(j.venue || "TBA")}</div>
+          <div><b>Application Deadline</b>${esc(deadlineText)}</div>
+        </div>
+        <div>
+          <div class="muted" style="margin-bottom:4px"><b>Eligible Departments:</b> ${esc((j.eligibleDepartments || []).join(", "))}</div>
+          <div class="chips">
+            ${(j.mandatorySkills || []).map(s => `<span class="chip" style="background:var(--gold-soft);color:#7a5a00">Required: ${esc(s)}</span>`).join("")}
+            ${(j.preferredSkills || []).map(s => `<span class="chip">Preferred: ${esc(s)}</span>`).join("")}
+          </div>
+        </div>
+        ${j.invitation ? `<div class="otp-box" style="margin-top:4px">
+          <b>Interview Invitation Received (${esc(j.invitation.emailStatus)})</b>
+          <div class="muted">Date: ${esc(prettyDate(j.invitation.interviewDate))} at ${esc(j.invitation.interviewTime)} &middot; Venue: ${esc(j.invitation.venue)}</div>
+          <div class="muted">Your response: <b>${esc(j.invitation.studentResponse)}</b></div>
+        </div>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--line)">
+          ${actionBtn}
+          ${j.companyWebsite ? `<a class="src" style="color:var(--blue);font-weight:700;font-size:.82rem" href="${esc(j.companyWebsite)}" target="_blank" rel="noopener">Company Website &rarr;</a>` : ""}
+        </div>
+      </div>`;
+    }).join("") + '</div>';
+  }
+
+  async function applyDrive(jobId) {
+    const res = await applyForOpportunity(jobId);
+    if (!res.ok) return toast(res.msg || "Could not apply");
+    toast("Application submitted!");
+    await loadStudentDrives();
+  }
+
+  async function loadStudentInvites() {
+    const res = await fetchMyInvitations();
+    const box = document.getElementById("stuBody");
+    if (!res.ok) { box.innerHTML = `<div class="empty">${esc(res.msg)}</div>`; return; }
+    const list = res.invitations || [];
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">You have not received any interview invitations yet.</div>';
+      return;
+    }
+    box.innerHTML = '<div style="display:grid;gap:16px">' + list.map(i => `
+      <div class="card drive-card">
+        <div class="drive-head">
+          <div>
+            <h3 style="color:var(--navy)">${esc(i.companyName)} &mdash; ${esc(i.jobRole)}</h3>
+            <div class="muted">Email Delivery: <span class="badge ${esc(i.emailStatus)}">${esc(i.emailStatus)}</span> &middot; Student Response: <span class="badge ${esc(i.studentResponse)}">${esc(i.studentResponse)}</span></div>
+          </div>
+          ${i.packageLpa ? `<span class="chip">${esc(i.packageLpa)}</span>` : ""}
+        </div>
+        <div class="meta-grid">
+          <div><b>Interview Date &amp; Time</b>${esc(prettyDate(i.interviewDate))} &middot; ${esc(i.interviewTime)}</div>
+          <div><b>Venue / Meeting Link</b>${esc(i.venue)}</div>
+          <div><b>Placement Contact</b>${esc(i.contactInfo || "Placement Cell")}</div>
+        </div>
+        ${i.instructions ? `<p style="font-size:.88rem"><b>Instructions:</b> ${esc(i.instructions)}</p>` : ""}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-sm btn-blue" onclick="respondInvite(${i.id}, 'ACCEPTED')">Accept Invitation</button>
+          <button class="btn btn-sm btn-danger" onclick="respondInvite(${i.id}, 'DECLINED')">Decline</button>
+          ${i.responseNote ? `<span class="muted">Note: ${esc(i.responseNote)}</span>` : ""}
+        </div>
+      </div>`).join("") + '</div>';
+  }
+
+  async function respondInvite(invId, response) {
+    const note = prompt(`Optional note when ${response.toLowerCase()}ing invitation:`) || "";
+    const res = await respondToInvitation(invId, response, note);
+    if (!res.ok) return toast(res.msg || "Failed");
+    toast(res.msg);
+    await loadStudentInvites();
+  }
+
+  /* ============================================================
+     PLACEMENT FACULTY / ADMIN DASHBOARD
+     ============================================================ */
+  async function renderPlacementFaculty() {
+    pageSub.textContent = "Manage companies, publish recruitment requirements, auto-filter eligible students, and send interview invitations.";
+    root.innerHTML = `
+      <div class="tabs">
+        <button class="tab ${facTab === "drives" ? "active" : ""}" id="fTabDrives">Drives &amp; Eligible Students</button>
+        <button class="tab ${facTab === "newJob" ? "active" : ""}" id="fTabNewJob">+ Add Recruitment Drive</button>
+        <button class="tab ${facTab === "companies" ? "active" : ""}" id="fTabCompanies">Companies</button>
+      </div>
+      <div id="facBody" style="margin-bottom:60px"><div class="empty">Loading...</div></div>`;
+
+    document.getElementById("fTabDrives").onclick = () => { facTab = "drives"; renderPlacementFaculty(); };
+    document.getElementById("fTabNewJob").onclick = () => { facTab = "newJob"; renderPlacementFaculty(); };
+    document.getElementById("fTabCompanies").onclick = () => { facTab = "companies"; renderPlacementFaculty(); };
+
+    if (facTab === "drives") await loadFacultyDrives();
+    else if (facTab === "newJob") await loadNewJobForm();
+    else await loadCompaniesView();
+  }
+
+  async function loadFacultyDrives() {
+    const res = await fetchPlacementJobs();
+    const box = document.getElementById("facBody");
+    if (!res.ok) { box.innerHTML = `<div class="empty">${esc(res.msg)}</div>`; return; }
+    const jobs = res.jobs || [];
+    if (!jobs.length) {
+      box.innerHTML = '<div class="empty">No recruitment drives yet. Click "+ Add Recruitment Drive" to create one.</div>';
+      return;
+    }
+    if (!selectedJobId || !jobs.some(j => j.id === selectedJobId)) selectedJobId = jobs[0].id;
+
+    box.innerHTML = `
+      <div class="card" style="margin-bottom:20px">
+        <div class="side-title">Select Recruitment Drive</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <select id="jobSelect" style="flex:1;min-width:260px">
+            ${jobs.map(j => `<option value="${j.id}" ${j.id === selectedJobId ? "selected" : ""}>${esc(j.companyName)} &mdash; ${esc(j.jobRole)} (${j.applicantCount} applied, ${j.invitedCount} invited)</option>`).join("")}
+          </select>
+          <button class="btn btn-sm btn-blue" id="refreshEligibleBtn">Filter Eligible Students</button>
+        </div>
+      </div>
+      <div id="eligibleWorkspace"></div>`;
+
+    document.getElementById("jobSelect").onchange = e => {
+      selectedJobId = Number(e.target.value);
+      loadEligibleWorkspace(selectedJobId);
+    };
+    document.getElementById("refreshEligibleBtn").onclick = () => loadEligibleWorkspace(selectedJobId);
+    await loadEligibleWorkspace(selectedJobId);
+  }
+
+  async function loadEligibleWorkspace(jobId, extraFilters = {}) {
+    const ws = document.getElementById("eligibleWorkspace");
+    ws.innerHTML = '<div class="empty">Filtering eligible students from MySQL...</div>';
+    const [elRes, invRes] = await Promise.all([
+      fetchEligibleStudents(jobId, extraFilters),
+      fetchJobInvitations(jobId),
+    ]);
+    if (!elRes.ok) { ws.innerHTML = `<div class="empty">${esc(elRes.msg)}</div>`; return; }
+    const job = elRes.job;
+    const students = elRes.eligibleStudents || [];
+    const invitations = invRes.ok ? (invRes.invitations || []) : [];
+
+    ws.innerHTML = `
+      <div class="card" style="margin-bottom:18px;border-left:4px solid var(--gold)">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center">
+          <div>
+            <h3 style="color:var(--navy)">${esc(job.companyName)} &mdash; ${esc(job.jobRole)}</h3>
+            <div class="muted">Min CGPA: <b>${esc(job.minCgpa)}</b> &middot; Max Backlogs: <b>${esc(job.maxBacklogs)}</b> &middot; Grad Year: <b>${esc(job.graduationYear || "Any")}</b> &middot; Depts: ${esc((job.eligibleDepartments || []).join(", "))}</div>
+            <div class="chips" style="margin-top:6px">
+              ${(job.mandatorySkills || []).map(s => `<span class="chip" style="background:var(--gold-soft);color:#7a5a00">Mandatory: ${esc(s)}</span>`).join("")}
+              ${(job.preferredSkills || []).map(s => `<span class="chip">Preferred: ${esc(s)}</span>`).join("")}
+            </div>
+          </div>
+          <span class="badge verified">${students.length} Eligible Student${students.length === 1 ? "" : "s"}</span>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px">
+        <div class="side-title">Filter &amp; Select Candidates</div>
+        <div class="row3" style="margin-bottom:12px">
+          <input id="efSkill" placeholder="Filter by skill, name, reg no..." value="${esc(extraFilters.skill || "")}">
+          <select id="efDept"><option value="">All eligible depts</option>${DEPARTMENTS.map(d => `<option value="${esc(d)}" ${extraFilters.dept === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
+          <label class="check" style="margin:0;align-self:center"><input type="checkbox" id="efApplied" ${extraFilters.appliedOnly ? "checked" : ""}> Applied students only</label>
+        </div>
+        <button class="btn btn-sm" id="applyFilterBtn" style="margin-bottom:14px">Apply Filter</button>
+
+        <div class="table-wrap">
+          ${students.length ? `<table>
+            <thead><tr><th><input type="checkbox" id="chkAll" title="Select all"></th><th>Student</th><th>Dept &amp; Batch</th><th>CGPA / Backlogs</th><th>Skills &amp; Achievements</th><th>App / Invite Status</th></tr></thead>
+            <tbody>
+              ${students.map(s => `<tr>
+                <td><input type="checkbox" class="stu-pick" value="${s.id}"></td>
+                <td><b><a href="profile.html?id=${s.id}" style="color:var(--blue)">${esc(s.name)}</a></b><div class="muted">${esc(s.registerNumber)}</div><div class="muted">${esc(s.email)}</div></td>
+                <td>${esc(s.dept)}<div class="muted">${esc(s.year)} (${esc(s.graduationYear)})</div></td>
+                <td><b>${esc(s.cgpa)}</b><div class="muted">${esc(s.activeBacklogs)} backlogs</div></td>
+                <td>
+                  <div class="chips">${(s.skills || []).map(k => `<span class="chip">${esc(k)}</span>`).join("")}</div>
+                  <div class="muted" style="margin-top:4px">${s.verifiedAchievements} verified achievement(s)</div>
+                </td>
+                <td>
+                  <span class="badge ${esc(s.applicationStatus)}">${esc(s.applicationStatus.replace("_", " "))}</span>
+                  ${s.invitation ? `<div class="muted" style="margin-top:4px">Email: <b>${esc(s.invitation.emailStatus)}</b><br>Resp: <b>${esc(s.invitation.studentResponse)}</b></div>` : ""}
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table>` : '<div class="empty" style="border:0">No students match the eligibility criteria / current filter.</div>'}
+        </div>
+
+        ${students.length ? `<div class="otp-box" style="margin-top:16px">
+          <div class="side-title">Send Interview Invitations to Selected Students</div>
+          <div class="row3">
+            <div class="field"><label>Interview Date</label><input id="invDate" type="date" value="${esc(job.interviewDate || "")}"></div>
+            <div class="field"><label>Interview Time</label><input id="invTime" value="${esc(job.interviewTime || "10:00 AM")}"></div>
+            <div class="field"><label>Venue / Meeting Link</label><input id="invVenue" value="${esc(job.venue || "EGSPEC Placement Seminar Hall")}"></div>
+          </div>
+          <div class="field"><label>Instructions</label><textarea id="invInstr" rows="2">${esc(job.instructions || "Carry 2 copies of your resume, college ID card, and academic certificates.")}</textarea></div>
+          <button class="btn btn-dark" id="sendInvitesBtn">Send Interview Invitation Emails &rarr;</button>
+          <div id="invResult" style="margin-top:10px"></div>
+        </div>` : ""}
+      </div>
+
+      <div class="card table-wrap">
+        <div class="side-title">Invitation Delivery &amp; Student Response Tracker</div>
+        ${invitations.length ? `<table>
+          <thead><tr><th>Student</th><th>Email</th><th>Interview</th><th>Email Status</th><th>Student Response</th></tr></thead>
+          <tbody>
+            ${invitations.map(i => `<tr>
+              <td><b>${esc(i.student_name)}</b><div class="muted">${esc(i.register_number)} &middot; ${esc(i.department)}</div></td>
+              <td>${esc(i.student_email)}</td>
+              <td>${esc(prettyDate(i.interview_date))} ${esc(i.interview_time)}<div class="muted">${esc(i.venue)}</div></td>
+              <td><span class="badge ${esc(i.email_status)}">${esc(i.email_status)}</span>${i.email_error ? `<div class="error">${esc(i.email_error)}</div>` : ""}</td>
+              <td><span class="badge ${esc(i.student_response)}">${esc(i.student_response)}</span>${i.response_note ? `<div class="muted">${esc(i.response_note)}</div>` : ""}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>` : '<div class="muted">No interview invitations sent for this drive yet.</div>'}
+      </div>`;
+
+    document.getElementById("applyFilterBtn").onclick = () => {
+      loadEligibleWorkspace(jobId, {
+        skill: document.getElementById("efSkill").value.trim(),
+        dept: document.getElementById("efDept").value,
+        appliedOnly: document.getElementById("efApplied").checked,
+      });
+    };
+
+    const chkAll = document.getElementById("chkAll");
+    if (chkAll) {
+      chkAll.onchange = () => {
+        document.querySelectorAll(".stu-pick").forEach(c => { c.checked = chkAll.checked; });
+      };
+    }
+
+    const sendBtn = document.getElementById("sendInvitesBtn");
+    if (sendBtn) {
+      sendBtn.onclick = async () => {
+        const picked = Array.from(document.querySelectorAll(".stu-pick:checked")).map(c => Number(c.value));
+        const resBox = document.getElementById("invResult");
+        if (!picked.length) return resBox.innerHTML = '<div class="error">Select at least one eligible student above.</div>';
+        sendBtn.disabled = true;
+        sendBtn.textContent = "Sending emails via SMTP...";
+        try {
+          const r = await selectAndInviteStudents(jobId, {
+            studentIds: picked,
+            interviewDate: document.getElementById("invDate").value,
+            interviewTime: document.getElementById("invTime").value.trim(),
+            venue: document.getElementById("invVenue").value.trim(),
+            instructions: document.getElementById("invInstr").value.trim(),
+          });
+          resBox.innerHTML = r.ok
+            ? `<div class="success-msg">${esc(r.msg)}</div>`
+            : `<div class="error">${esc(r.msg || "Failed to send invitations.")}</div>`;
+          toast(r.msg || "Done");
+          if (r.sentCount > 0 || r.failedCount > 0) {
+            setTimeout(() => loadEligibleWorkspace(jobId, extraFilters), 900);
+          }
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.innerHTML = "Send Interview Invitation Emails &rarr;";
+        }
+      };
+    }
+  }
+
+  async function loadNewJobForm() {
+    const res = await fetchCompanies();
+    const box = document.getElementById("facBody");
+    const companies = res.ok ? (res.companies || []) : [];
+    if (!companies.length) {
+      box.innerHTML = `<div class="empty">Create a company profile first in the <b>Companies</b> tab before adding a recruitment drive.</div>`;
+      return;
+    }
+    box.innerHTML = `<div class="card" style="max-width:780px">
+      <div class="side-title">New Campus Recruitment Announcement</div>
+      <h2 style="color:var(--navy);margin-bottom:12px">Publish Job Requirement</h2>
+      <div class="row2">
+        <div class="field"><label>Company</label><select id="jComp">${companies.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></div>
+        <div class="field"><label>Job Role</label><input id="jRole" placeholder="e.g. Software Engineer"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Package / CTC</label><input id="jPkg" placeholder="e.g. 6.5 LPA"></div>
+        <div class="field"><label>Minimum CGPA</label><input id="jCgpa" type="number" step="0.01" min="0" max="10" value="7.00"></div>
+        <div class="field"><label>Max Active Backlogs</label><input id="jBacklogs" type="number" min="0" max="20" value="0"></div>
+      </div>
+      <div class="field"><label>Eligible Departments</label>
+        <div class="check-grid">
+          ${DEPARTMENTS.map(d => `<label><input type="checkbox" class="j-dept" value="${esc(d)}" checked> ${esc(d)}</label>`).join("")}
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Mandatory Skills (comma separated)</label><input id="jMand" placeholder="JavaScript, SQL"></div>
+        <div class="field"><label>Preferred Skills (comma separated)</label><input id="jPref" placeholder="React, Node.js"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Graduation Year</label><input id="jGrad" type="number" min="2024" max="2032" value="2027"></div>
+        <div class="field"><label>Interview Date</label><input id="jDate" type="date"></div>
+        <div class="field"><label>Interview Time</label><input id="jTime" value="09:30 AM"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Venue / Meeting Link</label><input id="jVenue" placeholder="EGSPEC Placement Hall A"></div>
+        <div class="field"><label>Application Deadline</label><input id="jDeadline" type="datetime-local"></div>
+      </div>
+      <div class="field"><label>Job Description</label><textarea id="jDesc" rows="2" placeholder="Role summary and responsibilities"></textarea></div>
+      <div class="field"><label>Candidate Instructions</label><textarea id="jInstr" rows="2" placeholder="Resume, dress code, documents to carry"></textarea></div>
+      <div class="error" id="jErr"></div>
+      <button class="btn btn-dark" id="jCreateBtn">Publish Recruitment Drive &rarr;</button>
+    </div>`;
+
+    document.getElementById("jCreateBtn").onclick = async () => {
+      const jErr = document.getElementById("jErr");
+      jErr.textContent = "";
+      const depts = Array.from(document.querySelectorAll(".j-dept:checked")).map(c => c.value);
+      if (!depts.length) return jErr.textContent = "Select at least one eligible department.";
+      const payload = {
+        companyId: Number(document.getElementById("jComp").value),
+        jobRole: document.getElementById("jRole").value.trim(),
+        packageLpa: document.getElementById("jPkg").value.trim(),
+        minCgpa: Number(document.getElementById("jCgpa").value || 0),
+        maxBacklogs: Number(document.getElementById("jBacklogs").value || 0),
+        eligibleDepartments: depts,
+        mandatorySkills: document.getElementById("jMand").value,
+        preferredSkills: document.getElementById("jPref").value,
+        graduationYear: Number(document.getElementById("jGrad").value) || null,
+        interviewDate: document.getElementById("jDate").value || null,
+        interviewTime: document.getElementById("jTime").value.trim(),
+        venue: document.getElementById("jVenue").value.trim(),
+        applicationDeadline: document.getElementById("jDeadline").value || null,
+        description: document.getElementById("jDesc").value.trim(),
+        instructions: document.getElementById("jInstr").value.trim(),
+      };
+      if (!payload.jobRole) return jErr.textContent = "Job role is required.";
+      const r = await createPlacementJob(payload);
+      if (!r.ok) return jErr.textContent = r.msg || "Could not create drive.";
+      toast("Recruitment drive published!");
+      selectedJobId = r.jobId;
+      facTab = "drives";
+      renderPlacementFaculty();
+    };
+  }
+
+  async function loadCompaniesView() {
+    const res = await fetchCompanies();
+    const box = document.getElementById("facBody");
+    const companies = res.ok ? (res.companies || []) : [];
+    box.innerHTML = `<div class="two-col">
+      <div class="card">
+        <div class="side-title">Create Company Profile</div>
+        <div class="field"><label>Company Name</label><input id="cName" placeholder="e.g. Infosys"></div>
+        <div class="field"><label>Industry</label><input id="cInd" placeholder="Software / Core Engineering"></div>
+        <div class="field"><label>Location</label><input id="cLoc" placeholder="Chennai / Bengaluru"></div>
+        <div class="field"><label>Website</label><input id="cWeb" type="url" placeholder="https://..."></div>
+        <div class="field"><label>Company Logo (optional)</label><input id="cLogo" type="file" accept="image/jpeg,image/png,image/webp"></div>
+        <div class="field"><label>Description</label><textarea id="cDesc" rows="2"></textarea></div>
+        <div class="error" id="cErr"></div>
+        <button class="btn btn-dark btn-block" id="cSaveBtn">Create Company &rarr;</button>
+      </div>
+      <div class="card table-wrap">
+        <div class="side-title">Registered Companies (${companies.length})</div>
+        ${companies.length ? `<table><thead><tr><th>Company</th><th>Industry &amp; Location</th><th>Website</th></tr></thead><tbody>
+          ${companies.map(c => `<tr>
+            <td><div style="display:flex;align-items:center;gap:10px"><div class="company-logo" style="width:40px;height:40px">${c.logo_path ? `<img src="${esc(c.logo_path)}" alt="">` : esc(initials(c.name))}</div><div><b>${esc(c.name)}</b><div class="muted">${esc(c.description || "")}</div></div></div></td>
+            <td>${esc(c.industry || "-")}<div class="muted">${esc(c.location || "")}</div></td>
+            <td>${c.website ? `<a class="src" style="color:var(--blue);font-weight:700" href="${esc(c.website)}" target="_blank" rel="noopener">Visit</a>` : "-"}</td>
+          </tr>`).join("")}
+        </tbody></table>` : '<div class="empty" style="border:0">No companies added yet.</div>'}
+      </div>
+    </div>`;
+
+    document.getElementById("cSaveBtn").onclick = async () => {
+      const cErr = document.getElementById("cErr");
+      cErr.textContent = "";
+      const name = document.getElementById("cName").value.trim();
+      if (!name) return cErr.textContent = "Company name is required.";
+      const fd = new FormData();
+      fd.append("name", name);
+      fd.append("industry", document.getElementById("cInd").value.trim());
+      fd.append("location", document.getElementById("cLoc").value.trim());
+      fd.append("website", document.getElementById("cWeb").value.trim());
+      fd.append("description", document.getElementById("cDesc").value.trim());
+      const logoFile = document.getElementById("cLogo").files[0];
+      if (logoFile) fd.append("logo", logoFile);
+
+      const r = await createCompanyForm(fd);
+      if (!r.ok) return cErr.textContent = r.msg || "Could not create company.";
+      toast("Company profile created!");
+      await loadCompaniesView();
+    };
+  }
+
+  (async () => {
+    if (!getToken()) {
+      renderGuest();
+      return;
+    }
+    me = await refreshSession();
+    renderNav("placement");
+    if (!me) {
+      renderGuest();
+      return;
+    }
+    if (me.role === "student") {
+      await renderStudentPlacement();
+    } else if (hasPerm(me, "placement:manage")) {
+      await renderPlacementFaculty();
+    } else {
+      root.innerHTML = `<div class="card" style="margin-bottom:60px">
+        <div class="side-title">Access Notice</div>
+        <h3 style="color:var(--navy);margin-bottom:6px">Placement Management permission required</h3>
+        <p class="muted">Your faculty account currently has Achievement Management access only. Contact the portal Admin to request Placement Management access.</p>
+      </div>`;
+    }
+  })();
+</script>
+</body></html>
+

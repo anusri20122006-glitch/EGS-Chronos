@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Create Profile | EGS Chronos</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main class="auth-wrap">
+  <div class="auth-card" style="width:min(500px,94%)">
+    <a class="brand-logo" href="index.html"><img src="assets/logo.png" alt="EGS logo"><span>EGS <b>CHRONOS</b></span></a>
+    <div class="eyebrow" id="regEyebrow">Student Registration</div>
+    <h1 id="regHeading">Create your profile.</h1>
+    <p class="muted" id="regSub">Register using your personal email (e.g. Gmail). A 6-digit OTP will verify your email.</p>
+
+    <div class="tabs" id="roleTabs" style="margin:14px 0 10px">
+      <button type="button" class="tab active" data-r="student">Student</button>
+      <button type="button" class="tab" data-r="faculty">Faculty</button>
+    </div>
+
+    <!-- STEP 1: STUDENT FORM -->
+    <div id="studentForm">
+      <div class="field"><label>Full Name</label><input id="sName" placeholder="Your full name"></div>
+      <div class="row2">
+        <div class="field"><label>Personal Email</label><input id="sEmail" type="email" placeholder="yourname@gmail.com"></div>
+        <div class="field"><label>Register Number</label><input id="sReg" placeholder="e.g. 820823205001"></div>
+      </div>
+      <div class="field"><label>Password (min 6 characters)</label><input id="sPass" type="password" placeholder="Create password"></div>
+      <div class="row2">
+        <div class="field"><label>Department</label><select id="sDept"></select></div>
+        <div class="field"><label>Year of Study</label><select id="sYear"></select></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Graduation Year</label><input id="sGrad" type="number" min="2024" max="2032" value="2027"></div>
+        <div class="field"><label>CGPA (0 - 10)</label><input id="sCgpa" type="number" step="0.01" min="0" max="10" placeholder="8.50"></div>
+        <div class="field"><label>Active Backlogs</label><input id="sBacklogs" type="number" min="0" max="20" value="0"></div>
+      </div>
+      <div class="field"><label>Skills (comma separated)</label><input id="sSkills" placeholder="Python, SQL, Public Speaking, CAD"></div>
+      <div class="field"><label>About you (optional)</label><textarea id="sAbout" rows="2" placeholder="Short bio or career interests"></textarea></div>
+      <button type="button" class="btn btn-dark btn-block" id="sSendOtpBtn">Send Verification OTP &rarr;</button>
+    </div>
+
+    <!-- STEP 1: FACULTY FORM -->
+    <div id="facultyForm" style="display:none">
+      <div class="field"><label>Full Name</label><input id="fName" placeholder="Dr. / Prof. Full Name"></div>
+      <div class="row2">
+        <div class="field"><label>Personal Email</label><input id="fEmail" type="email" placeholder="facultyname@gmail.com"></div>
+        <div class="field"><label>Employee ID</label><input id="fEmpId" placeholder="e.g. EGS-FAC-204"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Department</label><select id="fDept"></select></div>
+        <div class="field"><label>Designation</label><input id="fDesig" placeholder="Assistant Professor"></div>
+      </div>
+      <div class="field"><label>Requested Access</label>
+        <select id="fAccess">
+          <option value="achievements">Achievement Management</option>
+          <option value="placement">Placement Management</option>
+          <option value="both">Both Achievement &amp; Placement Management</option>
+        </select>
+        <span class="muted" style="font-size:.76rem">Final permissions are granted only after Admin approval.</span>
+      </div>
+      <div class="field"><label>Password (min 6 characters)</label><input id="fPass" type="password" placeholder="Create password"></div>
+      <button type="button" class="btn btn-dark btn-block" id="fSendOtpBtn">Send Verification OTP &rarr;</button>
+    </div>
+
+    <!-- STEP 2: OTP VERIFICATION -->
+    <div id="otpBox" class="otp-box" style="display:none">
+      <div class="side-title">Email Verification</div>
+      <p class="muted" id="otpInfo"></p>
+      <div class="field">
+        <label>Enter 6-Digit OTP</label>
+        <input id="otpInput" class="otp-input" maxlength="6" inputmode="numeric" placeholder="000000">
+      </div>
+      <div class="muted" id="otpTimer" style="margin-bottom:10px;font-weight:600"></div>
+      <button type="button" class="btn btn-blue btn-block" id="verifyOtpBtn">Verify Email &amp; Submit &rarr;</button>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <button type="button" class="btn btn-sm" style="flex:1" id="resendOtpBtn">Resend OTP</button>
+        <button type="button" class="btn btn-sm" style="flex:1" id="backFormBtn">Edit Details</button>
+      </div>
+    </div>
+
+    <div class="success-msg" id="okMsg" style="display:none"></div>
+    <div class="error" id="err"></div>
+    <div class="auth-foot">Already registered? <a href="login.html">Login</a></div>
+  </div>
+</main>
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav("login"); renderFooter();
+  fillSelect(sDept, DEPARTMENTS); fillSelect(sYear, YEARS);
+  fillSelect(fDept, DEPARTMENTS);
+
+  let activeRole = "student";
+  let pendingEmail = "";
+  let countdownTimer = null;
+
+  function setRole(role) {
+    activeRole = role;
+    err.textContent = "";
+    okMsg.style.display = "none";
+    otpBox.style.display = "none";
+    document.querySelectorAll("#roleTabs .tab").forEach(t => t.classList.toggle("active", t.dataset.r === role));
+    studentForm.style.display = role === "student" ? "" : "none";
+    facultyForm.style.display = role === "faculty" ? "" : "none";
+    regEyebrow.textContent = role === "student" ? "Student Registration" : "Faculty Registration";
+    regHeading.textContent = role === "student" ? "Create your profile." : "Faculty registration.";
+    regSub.textContent = role === "student"
+      ? "Register using your personal email (e.g. Gmail). A 6-digit OTP will verify your email."
+      : "Verify your personal email via OTP. Your account will stay PENDING until an Admin approves your Employee ID.";
+  }
+
+  document.querySelectorAll("#roleTabs .tab").forEach(t => {
+    t.onclick = () => setRole(t.dataset.r);
+  });
+
+  function startOtpCountdown(seconds) {
+    clearInterval(countdownTimer);
+    let left = seconds || 300;
+    const draw = () => {
+      const m = String(Math.floor(left / 60)).padStart(2, "0");
+      const s = String(left % 60).padStart(2, "0");
+      otpTimer.textContent = left > 0 ? `OTP expires in ${m}:${s}` : "OTP expired. Please resend OTP.";
+      if (left <= 0) clearInterval(countdownTimer);
+      left--;
+    };
+    draw();
+    countdownTimer = setInterval(draw, 1000);
+  }
+
+  function showOtpStep(email, expiresInSeconds) {
+    pendingEmail = email;
+    studentForm.style.display = "none";
+    facultyForm.style.display = "none";
+    roleTabs.style.display = "none";
+    otpBox.style.display = "";
+    otpInput.value = "";
+    otpInfo.innerHTML = `We sent a 6-digit verification code to <b>${esc(email)}</b>.`;
+    startOtpCountdown(expiresInSeconds || 300);
+    otpInput.focus();
+  }
+
+  sSendOtpBtn.onclick = async () => {
+    err.textContent = "";
+    okMsg.style.display = "none";
+    const payload = {
+      fullName: sName.value.trim(),
+      email: sEmail.value.trim().toLowerCase(),
+      registerNumber: sReg.value.trim().toUpperCase(),
+      password: sPass.value,
+      dept: sDept.value,
+      year: sYear.value,
+      graduationYear: Number(sGrad.value),
+      cgpa: sCgpa.value === "" ? 0 : Number(sCgpa.value),
+      activeBacklogs: Number(sBacklogs.value || 0),
+      skills: sSkills.value,
+      about: sAbout.value.trim(),
+    };
+    if (!payload.fullName) return err.textContent = "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) return err.textContent = "Please enter a valid personal email address.";
+    if (!payload.registerNumber) return err.textContent = "Please enter your register number.";
+    if (payload.password.length < 6) return err.textContent = "Password must be at least 6 characters.";
+
+    sSendOtpBtn.disabled = true;
+    sSendOtpBtn.textContent = "Sending OTP...";
+    try {
+      const r = await requestStudentOtp(payload);
+      if (!r.ok) return err.textContent = r.msg || "Could not send OTP.";
+      showOtpStep(payload.email, r.expiresInSeconds);
+      toast("OTP sent to your email");
+    } finally {
+      sSendOtpBtn.disabled = false;
+      sSendOtpBtn.innerHTML = "Send Verification OTP &rarr;";
+    }
+  };
+
+  fSendOtpBtn.onclick = async () => {
+    err.textContent = "";
+    okMsg.style.display = "none";
+    const payload = {
+      fullName: fName.value.trim(),
+      email: fEmail.value.trim().toLowerCase(),
+      employeeId: fEmpId.value.trim().toUpperCase(),
+      dept: fDept.value,
+      designation: fDesig.value.trim(),
+      requestedAccess: fAccess.value,
+      password: fPass.value,
+    };
+    if (!payload.fullName) return err.textContent = "Please enter your full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) return err.textContent = "Please enter a valid personal email address.";
+    if (!payload.employeeId) return err.textContent = "Please enter your Employee ID.";
+    if (!payload.designation) return err.textContent = "Please enter your designation.";
+    if (payload.password.length < 6) return err.textContent = "Password must be at least 6 characters.";
+
+    fSendOtpBtn.disabled = true;
+    fSendOtpBtn.textContent = "Sending OTP...";
+    try {
+      const r = await requestFacultyOtp(payload);
+      if (!r.ok) return err.textContent = r.msg || "Could not send OTP.";
+      showOtpStep(payload.email, r.expiresInSeconds);
+      toast("OTP sent to your email");
+    } finally {
+      fSendOtpBtn.disabled = false;
+      fSendOtpBtn.innerHTML = "Send Verification OTP &rarr;";
+    }
+  };
+
+  verifyOtpBtn.onclick = async () => {
+    err.textContent = "";
+    const code = otpInput.value.trim();
+    if (!/^\d{6}$/.test(code)) return err.textContent = "Enter the 6-digit numeric OTP.";
+    verifyOtpBtn.disabled = true;
+    verifyOtpBtn.textContent = "Verifying...";
+    try {
+      if (activeRole === "student") {
+        const r = await verifyStudentOtp(pendingEmail, code);
+        if (!r.ok) return err.textContent = r.msg || "Verification failed.";
+        clearInterval(countdownTimer);
+        toast("Account created!");
+        location.href = "dashboard.html";
+      } else {
+        const r = await verifyFacultyOtp(pendingEmail, code);
+        if (!r.ok) return err.textContent = r.msg || "Verification failed.";
+        clearInterval(countdownTimer);
+        otpBox.style.display = "none";
+        okMsg.style.display = "";
+        okMsg.innerHTML = esc(r.msg) + '<div style="margin-top:10px"><a class="btn btn-dark btn-sm" href="login.html">Go to Login &rarr;</a></div>';
+      }
+    } finally {
+      verifyOtpBtn.disabled = false;
+      verifyOtpBtn.innerHTML = "Verify Email &amp; Submit &rarr;";
+    }
+  };
+
+  resendOtpBtn.onclick = async () => {
+    err.textContent = "";
+    resendOtpBtn.disabled = true;
+    try {
+      const purpose = activeRole === "faculty" ? "faculty_register" : "student_register";
+      const r = await resendOtp(pendingEmail, purpose);
+      if (!r.ok) return err.textContent = r.msg || "Could not resend OTP.";
+      startOtpCountdown(300);
+      toast(r.msg || "New OTP sent");
+    } finally {
+      resendOtpBtn.disabled = false;
+    }
+  };
+
+  backFormBtn.onclick = () => {
+    clearInterval(countdownTimer);
+    roleTabs.style.display = "";
+    setRole(activeRole);
+  };
+</script>
+</body></html>

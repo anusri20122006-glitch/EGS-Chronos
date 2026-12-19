@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <title>Login | EGS Chronos</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <div id="nav"></div>
+  <main class="auth-wrap">
+    <div class="auth-card">
+      <a class="brand-logo" href="index.html"><img src="assets/logo.png" alt="EGS logo"><span>EGS
+          <b>CHRONOS</b></span></a>
+      <div class="eyebrow">College Access</div>
+      <h1>Welcome back.</h1>
+      <p class="muted">Sign in with your registered personal email and password.</p>
+      <div class="field"><label>Personal Email</label><input id="email" type="email" placeholder="yourname@gmail.com"
+          autocomplete="email"></div>
+      <div class="field"><label>Password</label><input id="password" type="password" placeholder="********"
+          autocomplete="current-password"></div>
+      <div class="field"><label>Role</label>
+        <select id="role">
+          <option value="student">Student</option>
+          <option value="faculty">Faculty</option>
+          <option value="admin">Admin</option>
+        </select>
+      </div>
+      <button class="btn btn-dark btn-block" id="loginBtn">Login &rarr;</button>
+      <div class="error" id="err"></div>
+      <div class="hint">
+        <b>Portal Notice</b><br>
+        Students use one unified account for both Achievements and Placement &amp; Training Cell.<br>
+        Faculty accounts require Email OTP verification and Admin approval before first login.
+      </div>
+      <div class="auth-foot">New student or faculty? <a href="register.html">Create your profile</a></div>
+    </div>
+  </main>
+  <div id="footer"></div>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    renderNav("login"); renderFooter();
+    async function doLogin() {
+      err.textContent = "";
+      loginBtn.disabled = true;
+      loginBtn.textContent = "Signing in...";
+      try {
+        const r = await login(email.value, password.value, role.value);
+        if (!r.ok) {
+          err.textContent = r.msg || "Login failed.";
+          return;
+        }
+        if (r.user.role === "student") location.href = "dashboard.html";
+        else if (r.user.role === "faculty" && !hasPerm(r.user, "achievements:manage") && hasPerm(r.user, "placement:manage")) {
+          location.href = "placement.html";
+        } else {
+          location.href = "admin.html";
+        }
+      } finally {
+        loginBtn.disabled = false;
+        loginBtn.innerHTML = "Login &rarr;";
+      }
+    }
+    loginBtn.onclick = doLogin;
+    password.addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+  </script>
+</body>
+
+</html>

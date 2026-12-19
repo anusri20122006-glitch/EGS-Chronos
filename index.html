@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>EGS Chronos | College Talent Discovery</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main>
+  <section class="hero"><div class="container">
+    <div>
+      <div class="eyebrow">College Talent Discovery</div>
+      <h1>Every achievement.<br><span>One campus.</span></h1>
+      <p class="lead">Discover the skills, achievements and talent within your college community &mdash; all in one simple place.</p>
+      <div class="actions">
+        <a class="btn btn-dark" href="explore.html">Explore Talent &rarr;</a>
+        <a class="btn" href="register.html">Create Profile</a>
+      </div>
+    </div>
+    <div class="hero-card">
+      <div class="logo-circle"><img src="assets/logo.png" alt="EGS logo"></div>
+      <small>EGS CHRONOS</small>
+      <h3>Turn achievements into opportunities.</h3>
+      <p>Search by skill, department or achievement and find the right student faster.</p>
+    </div>
+  </div></section>
+
+  <!-- Scrolling highlights (figures as shown on egspec.org) -->
+  <div class="ticker" aria-label="Placement highlights">
+    <div class="ticker-label">PLACEMENT UPDATES</div>
+    <div class="ticker-track"><div class="ticker-move" id="tickerMove"></div></div>
+  </div>
+
+  <section class="accredit"><div class="container">
+    <h3>We are accredited by</h3>
+    <div class="badges" id="accBadges"></div>
+  </div></section>
+
+  <div class="container">
+    <div class="stats">
+      <div class="stat"><strong id="sStudents">0</strong><span>Students</span></div>
+      <div class="stat"><strong id="sAch">0</strong><span>Achievements</span></div>
+      <div class="stat"><strong id="sVer">0</strong><span>Verified</span></div>
+      <div class="stat"><strong id="sSkills">0</strong><span>Skills listed</span></div>
+    </div>
+
+    <section class="glance">
+      <div class="block-title"><div class="eyebrow">EGSPEC at a glance</div><h2>Numbers that speak</h2></div>
+      <div class="glance-grid" id="glance"></div>
+    </section>
+  </div>
+
+  <div class="block-title"><div class="eyebrow">Placements</div><h2>Placements in 250+ global organizations</h2></div>
+  <div class="marquee"><div class="marquee-move" id="recruiters"></div></div>
+  <div class="marquee rev"><div class="marquee-move" id="tags"></div></div>
+  <div style="height:40px"></div>
+</main>
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav("home"); renderFooter();
+  document.getElementById("accBadges").innerHTML = badgesHTML();
+
+  /* ----- live Chronos numbers (from MySQL backend) ----- */
+  (async () => {
+    const res = await fetchSummaryStats();
+    if (res && res.ok && res.stats) {
+      document.getElementById("sStudents").textContent = res.stats.students;
+      document.getElementById("sAch").textContent = res.stats.achievements;
+      document.getElementById("sVer").textContent = res.stats.verified;
+      document.getElementById("sSkills").textContent = res.stats.skillsListed;
+    }
+  })();
+
+  /* ----- scrolling placement ticker (the list is written twice so the loop never jumps) ----- */
+  const TICKER = [
+    "<b>&#8377;60 LPA</b> HIGHEST PACKAGE", "<b>172</b> Students placed ABOVE <b>&#8377;10 LPA</b>", "<b>1400+</b> Total offers",
+    "<b>86</b> Students placed ABOVE <b>&#8377;20 LPA</b>", "<b>95.8%</b> Students placed", "<b>183</b> Students certified &ndash; Wipro TalentNext",
+    "<b>95</b> Students placed in TCS"
+  ];
+  const tk = TICKER.map(t => '<span class="ticker-item">' + t + '</span>').join("");
+  document.getElementById("tickerMove").innerHTML = tk + tk;
+
+  /* ----- two sliding strips: recruiters and accreditation tags ----- */
+  const RECRUITERS = ["Cisco", "TCS", "Cognizant", "Accenture", "Preludesys", "Paytm", "Apollo Hospitals", "LS Automotive", "Hexaware", "Infosys", "DXC", "Capgemini", "Tata"];
+  const TAGS = [["NAAC A++", 1], ["NBA Tier-I", 0], ["NIRF 201 - 300", 1], ["AICTE Approved", 0], ["ISO 9001:2015 Certified", 1], ["Affiliated to Anna University", 0], ["Autonomous", 1], ["Est. 1995", 0]];
+  const rc = RECRUITERS.map(r => '<span class="m-chip">' + r + '</span>').join("");
+  document.getElementById("recruiters").innerHTML = rc + rc + rc + rc;
+  const tg = TAGS.map(t => '<span class="m-tag' + (t[1] ? " gold" : "") + '">' + t[0] + '</span>').join("");
+  document.getElementById("tags").innerHTML = tg + tg + tg + tg;
+
+  /* ----- "at a glance" cards: numbers count up when scrolled into view ----- */
+  const GLANCE = [
+    { ico: "&#127891;", label: "Programs", html: 'UG <span class="cu" data-to="9">0</span> &middot; PG <span class="cu" data-to="7">0</span><br><small>Ph.D <span class="cu" data-to="16">0</span></small>' },
+    { ico: "&#127942;", label: "NAAC", html: "A++", shine: true },
+    { ico: "&#128188;", label: "Placement", html: '<span class="cu" data-to="25000">0</span>+' },
+    { ico: "&#128522;", label: "Happy Students", html: '<span class="cu" data-to="50000">0</span>+' },
+    { ico: "&#9989;", label: "NBA Tier-I", sub: "Civil, CSE, ECE, EEE, Mech, IT, MCA, BME", html: '<span class="cu" data-to="8">0</span> UG' },
+    { ico: "&#128214;", label: "Research Papers", html: '<span class="cu" data-to="1000">0</span>+' },
+    { ico: "&#127941;", label: "NIRF Rank Band", html: '<span class="cu" data-to="201">0</span> &ndash; <span class="cu" data-to="300">0</span>', shine: true },
+    { ico: "&#129309;", label: "Industrial Relationships", html: '<span class="cu" data-to="150">0</span>+' }
+  ];
+  const glance = document.getElementById("glance");
+  glance.innerHTML = GLANCE.map((g, i) => '<div class="g-card' + (g.shine ? " shine" : "") + '" style="transition-delay:' + (i % 4) * 120 + 'ms"><span class="g-ico">' + g.ico +
+    '</span><strong>' + g.html + '</strong><span class="g-label">' + g.label + '</span>' + (g.sub ? '<span class="g-sub">' + g.sub + '</span>' : "") + '</div>').join("");
+
+  function countUp(el) {
+    const to = +el.dataset.to, t0 = performance.now(), dur = 1800;
+    (function step(t) {
+      const p = Math.min(1, (t - t0) / dur), eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = Math.round(to * eased).toLocaleString("en-IN");
+      if (p < 1) requestAnimationFrame(step);
+    })(t0);
+  }
+  function reveal(card) { card.classList.add("in"); card.querySelectorAll(".cu").forEach(countUp); }
+  const cards = glance.querySelectorAll(".g-card");
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); } }), { threshold: .3 });
+    cards.forEach(c => io.observe(c));
+  } else cards.forEach(reveal);
+
+</script>
+</body></html>

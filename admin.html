@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Review &amp; Admin Panel | EGS Chronos</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main><div class="container">
+  <div class="page-head" style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap">
+    <div>
+      <div class="eyebrow" id="roleTag">Portal Control</div>
+      <h1>Verification &amp; control.</h1>
+      <p id="roleDesc">Review achievements, manage faculty approvals, and monitor portal activity.</p>
+    </div>
+    <div id="quickActions" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+  </div>
+  <div class="stats" style="margin-bottom:10px">
+    <div class="stat"><strong id="cStu">0</strong><span>Students</span></div>
+    <div class="stat"><strong id="cPen">0</strong><span>Pending review</span></div>
+    <div class="stat"><strong id="cVer">0</strong><span>Verified</span></div>
+    <div class="stat"><strong id="cRej">0</strong><span>Rejected</span></div>
+  </div>
+  <div class="tabs" id="panelTabs"></div>
+  <div class="card table-wrap" style="margin-bottom:60px"><div id="panel"><div class="empty" style="border:0">Loading...</div></div></div>
+</div></main>
+
+<!-- Invite Admin Modal (Super Admin only) -->
+<div class="modal-bg" id="invModalBg"><div class="modal">
+  <h2>Invite New Administrator</h2>
+  <p class="muted">Enter the new Admin's name and personal email. They will receive a secure activation link to set their own password.</p>
+  <div class="field"><label>Full Name</label><input id="invName" placeholder="Administrator full name"></div>
+  <div class="field"><label>Personal Email</label><input id="invEmail" type="email" placeholder="adminname@gmail.com"></div>
+  <div class="field">
+    <label>Assign Permissions</label>
+    <div class="check-grid" id="invPermsGrid"></div>
+  </div>
+  <div class="error" id="invErr"></div>
+  <div class="success-msg" id="invOk" style="display:none"></div>
+  <div style="display:flex;gap:10px;margin-top:12px">
+    <button class="btn btn-dark" id="invSendBtn">Send Invitation &rarr;</button>
+    <button class="btn" id="invCloseBtn">Close</button>
+  </div>
+</div></div>
+
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav("admin"); renderFooter();
+  let me = null;
+  let filter = "pending";
+  let achievementsCache = [];
+  let studentsCache = [];
+
+  const PERM_LABELS = {
+    "achievements:manage": "Achievement Management",
+    "placement:manage": "Placement Management",
+    "users:manage": "Student Account Management",
+    "faculty:approve": "Faculty Approval",
+    "audit:view": "View Audit & Email Logs",
+  };
+
+  function buildTabs() {
+    const tabs = [];
+    if (hasPerm(me, "achievements:manage")) {
+      tabs.push(["pending", "Pending"], ["verified", "Verified"], ["rejected", "Rejected"], ["all", "All Achievements"]);
+    }
+    if (hasPerm(me, "faculty:approve")) tabs.push(["faculty", "Faculty Approvals"]);
+    if (hasPerm(me, "users:manage")) tabs.push(["users", "Manage Students"]);
+    if (me.isSuperAdmin) tabs.push(["admins", "Manage Admins"]);
+    if (hasPerm(me, "audit:view")) tabs.push(["audit", "Audit Logs"], ["emails", "Email Logs"]);
+
+    if (!tabs.length) {
+      panelTabs.innerHTML = "";
+      panel.innerHTML = '<div class="empty" style="border:0">No administrative modules assigned to your account.</div>';
+      return;
+    }
+    if (!tabs.some(t => t[0] === filter)) filter = tabs[0][0];
+
+    panelTabs.innerHTML = tabs.map(([key, label]) =>
+      `<button class="tab${filter === key ? " active" : ""}" data-f="${key}">${label}</button>`
+    ).join("");
+    panelTabs.querySelectorAll(".tab").forEach(t => {
+      t.onclick = () => {
+        filter = t.dataset.f;
+        panelTabs.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x.dataset.f === filter));
+        render();
+      };
+    });
+  }
+
+  async function refreshStats() {
+    const [statsRes, achs] = await Promise.all([fetchSummaryStats(), fetchAchievements()]);
+    achievementsCache = achs;
+    cStu.textContent = statsRes.ok ? statsRes.stats.students : 0;
+    cPen.textContent = achs.filter(x => x.status === "pending").length;
+    cVer.textContent = achs.filter(x => x.status === "verified").length;
+    cRej.textContent = achs.filter(x => x.status === "rejected").length;
+  }
+
+  async function render() {
+    await refreshStats();
+    if (filter === "faculty") return renderFacultyApprovals();
+    if (filter === "users") return renderUsers();
+    if (filter === "admins") return renderAdmins();
+    if (filter === "audit") return renderAuditLogs();
+    if (filter === "emails") return renderEmailLogs();
+    renderAchievementsTable();
+  }
+
+  function renderAchievementsTable() {
+    const list = achievementsCache.filter(a => filter === "all" || a.status === filter);
+    if (!list.length) { panel.innerHTML = '<div class="empty" style="border:0">Nothing here.</div>'; return; }
+    list.forEach(a => { if (a.certificate) certRegistry.set(String(a.id), a); });
+    panel.innerHTML = '<table><thead><tr><th>Student</th><th>Achievement</th><th>Proof</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+      list.map(a => {
+        return '<tr><td><b>' + esc(a.studentName) + '</b><div class="muted">' + esc(a.studentDept || "") + '</div></td>' +
+          '<td><b>' + esc(a.title) + '</b><div class="muted">' + esc(a.category) + ' &middot; ' + esc(a.level) + ' &middot; ' + esc(a.date) + '</div>' +
+          (a.reviewRemarks ? '<div class="muted">Note: ' + esc(a.reviewRemarks) + '</div>' : '') + '</td>' +
+          '<td>' + (a.certificate ? '<button class="btn btn-sm btn-gold" onclick="viewCertificate(\'' + a.id + '\')">View certificate</button><br>' : '') +
+          (a.sourceUrl ? '<a class="src" style="color:var(--blue);font-weight:700" target="_blank" rel="noopener" href="' + esc(a.sourceUrl) + '">Open link</a>' : (a.certificate ? '' : '<span class="muted">No proof</span>')) + '</td>' +
+          '<td><span class="badge ' + esc(a.status) + '">' + statusLabel(a.status) + '</span></td>' +
+          '<td><div class="ach-actions">' +
+            (a.status !== "verified" ? '<button class="btn btn-sm btn-blue" onclick="setAchStatus(' + a.id + ',\'verified\')">Verify</button>' : '') +
+            (a.status !== "rejected" ? '<button class="btn btn-sm btn-danger" onclick="setAchStatus(' + a.id + ',\'rejected\')">Reject</button>' : '') +
+          '</div></td></tr>';
+      }).join("") + '</tbody></table>';
+  }
+
+  async function setAchStatus(id, status) {
+    let remarks = "";
+    if (status === "rejected") {
+      remarks = prompt("Optional rejection reason for student:") || "";
+    }
+    const res = await verifyAchievement(id, status, remarks);
+    if (!res.ok) return toast(res.msg || "Update failed");
+    toast("Marked as " + status);
+    await render();
+  }
+
+  async function renderFacultyApprovals() {
+    const res = await fetchFacultyRequests();
+    if (!res.ok) { panel.innerHTML = `<div class="empty" style="border:0">${esc(res.msg)}</div>`; return; }
+    const list = res.faculty || [];
+    if (!list.length) { panel.innerHTML = '<div class="empty" style="border:0">No faculty registrations yet.</div>'; return; }
+    panel.innerHTML = '<table><thead><tr><th>Faculty</th><th>Employee ID &amp; Dept</th><th>Requested</th><th>Status</th><th>Grant Access &amp; Decision</th></tr></thead><tbody>' +
+      list.map(f => {
+        const st = f.approval_status || f.account_status;
+        return `<tr>
+          <td><b>${esc(f.full_name)}</b><div class="muted">${esc(f.email)}</div></td>
+          <td><b>${esc(f.employee_id)}</b><div class="muted">${esc(f.department)} &middot; ${esc(f.designation)}</div></td>
+          <td><span class="chip">${esc(f.requested_access)}</span>${f.granted_access && f.granted_access !== "none" ? `<div class="muted" style="margin-top:4px">Granted: <b>${esc(f.granted_access)}</b></div>` : ""}</td>
+          <td><span class="badge ${esc(st)}">${esc(st)}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <select id="facAcc-${f.id}" style="width:auto;padding:6px 10px;font-size:.8rem">
+                <option value="achievements" ${f.requested_access === "achievements" ? "selected" : ""}>Achievements</option>
+                <option value="placement" ${f.requested_access === "placement" ? "selected" : ""}>Placement</option>
+                <option value="both" ${f.requested_access === "both" ? "selected" : ""}>Both</option>
+              </select>
+              <button class="btn btn-sm btn-blue" onclick="handleFacultyDecision(${f.id}, 'APPROVED')">Approve</button>
+              <button class="btn btn-sm btn-danger" onclick="handleFacultyDecision(${f.id}, 'REJECTED')">Reject</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("") + '</tbody></table>';
+  }
+
+  async function handleFacultyDecision(userId, decision) {
+    const sel = document.getElementById("facAcc-" + userId);
+    const grantedAccess = sel ? sel.value : "achievements";
+    const remarks = decision === "REJECTED" ? (prompt("Optional remarks for rejection:") || "") : "Verified Employee ID";
+    const res = await decideFacultyRequest(userId, decision, grantedAccess, remarks);
+    if (!res.ok) return toast(res.msg || "Decision failed");
+    toast(res.msg + (res.emailSent ? " (Email sent)" : ""));
+    await renderFacultyApprovals();
+  }
+
+  async function renderUsers() {
+    const res = await fetchAdminStudents();
+    if (!res.ok) { panel.innerHTML = `<div class="empty" style="border:0">${esc(res.msg)}</div>`; return; }
+    studentsCache = res.students || [];
+    if (!studentsCache.length) { panel.innerHTML = '<div class="empty" style="border:0">No students registered.</div>'; return; }
+    panel.innerHTML = '<table><thead><tr><th>Name &amp; Reg No</th><th>Personal Email</th><th>Dept &amp; Year</th><th>CGPA / Backlogs</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+      studentsCache.map(s => `<tr>
+        <td><b>${esc(s.full_name)}</b><div class="muted">${esc(s.register_number)}</div></td>
+        <td>${esc(s.email)}</td>
+        <td>${esc(s.department)}<div class="muted">${esc(s.year_of_study)} (${esc(s.graduation_year || "-")})</div></td>
+        <td><b>${esc(s.cgpa)}</b> / ${esc(s.active_backlogs)}</td>
+        <td><span class="badge ${esc(s.status)}">${esc(s.status)}</span></td>
+        <td><div class="ach-actions">
+          <a class="btn btn-sm" href="profile.html?id=${s.id}">View</a>
+          <button class="btn btn-sm" onclick="toggleStuStatus(${s.id}, '${s.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE"}')">${s.status === "ACTIVE" ? "Suspend" : "Activate"}</button>
+          <button class="btn btn-sm btn-danger" onclick="removeStudent(${s.id})">Remove</button>
+        </div></td>
+      </tr>`).join("") + '</tbody></table>';
+  }
+
+  async function toggleStuStatus(id, nextStatus) {
+    const res = await setStudentStatus(id, nextStatus);
+    if (!res.ok) return toast(res.msg || "Failed");
+    toast(res.msg);
+    await renderUsers();
+  }
+  async function removeStudent(id) {
+    if (!confirm("Remove this student and all their achievements?")) return;
+    const res = await deleteStudent(id);
+    if (!res.ok) return toast(res.msg || "Failed");
+    toast("Student removed");
+    await render();
+  }
+
+  async function renderAdmins() {
+    const res = await fetchAdmins();
+    if (!res.ok) { panel.innerHTML = `<div class="empty" style="border:0">${esc(res.msg)}</div>`; return; }
+    const admins = res.admins || [];
+    const invites = res.invitations || [];
+    const permsList = res.assignablePermissions || Object.keys(PERM_LABELS);
+
+    let html = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+      <div><div class="side-title" style="margin:0">Super Admin Control</div><h3 style="color:var(--navy)">Administrators &amp; Permissions</h3></div>
+      <button class="btn btn-blue btn-sm" onclick="openInviteModal()">+ Invite New Admin</button>
+    </div>`;
+
+    html += '<table><thead><tr><th>Admin</th><th>Role</th><th>Permissions</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+      admins.map(a => {
+        const permCheckboxes = a.is_super_admin
+          ? '<span class="chip">All Permissions (Super Admin)</span>'
+          : `<div class="check-grid">${permsList.map(p =>
+              `<label><input type="checkbox" class="adm-perm-${a.id}" value="${esc(p)}" ${a.permissions.includes(p) ? "checked" : ""}> ${esc(PERM_LABELS[p] || p)}</label>`
+            ).join("")}</div>`;
+        return `<tr>
+          <td><b>${esc(a.full_name)}</b><div class="muted">${esc(a.email)}</div></td>
+          <td>${a.is_super_admin ? '<span class="badge verified">Super Admin</span>' : '<span class="chip">Admin</span>'}</td>
+          <td>${permCheckboxes}</td>
+          <td><span class="badge ${esc(a.status)}">${esc(a.status)}</span></td>
+          <td>${a.is_super_admin ? '<span class="muted">Protected</span>' : `<div class="ach-actions">
+            <button class="btn btn-sm btn-blue" onclick="saveAdminPerms(${a.id})">Save Perms</button>
+            <button class="btn btn-sm" onclick="toggleAdminStatus(${a.id}, '${a.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE"}')">${a.status === "ACTIVE" ? "Suspend" : "Activate"}</button>
+          </div>`}</td>
+        </tr>`;
+      }).join("") + '</tbody></table>';
+
+    if (invites.length) {
+      html += `<h4 style="margin:22px 0 8px;color:var(--navy)">Recent Admin Invitations</h4>
+      <table><thead><tr><th>Name</th><th>Email</th><th>Permissions</th><th>Status</th><th>Sent</th></tr></thead><tbody>` +
+        invites.map(i => `<tr>
+          <td><b>${esc(i.full_name)}</b></td><td>${esc(i.email)}</td>
+          <td>${(i.permissions || []).map(p => `<span class="chip">${esc(p)}</span>`).join(" ")}</td>
+          <td>${i.accepted_at ? '<span class="badge verified">Accepted</span>' : '<span class="badge pending">Pending</span>'}</td>
+          <td class="muted">${esc(prettyDate(i.created_at))}</td>
+        </tr>`).join("") + '</tbody></table>';
+    }
+    panel.innerHTML = html;
+  }
+
+  async function saveAdminPerms(adminId) {
+    const checked = Array.from(document.querySelectorAll(`.adm-perm-${adminId}:checked`)).map(c => c.value);
+    const res = await updateAdminPermissions(adminId, checked);
+    if (!res.ok) return toast(res.msg || "Could not update permissions");
+    toast("Admin permissions updated");
+    await renderAdmins();
+  }
+  async function toggleAdminStatus(adminId, status) {
+    const res = await setAdminStatus(adminId, status);
+    if (!res.ok) return toast(res.msg || "Failed");
+    toast(res.msg);
+    await renderAdmins();
+  }
+
+  function openInviteModal() {
+    invName.value = ""; invEmail.value = ""; invErr.textContent = ""; invOk.style.display = "none";
+    invPermsGrid.innerHTML = Object.entries(PERM_LABELS).map(([k, lbl]) =>
+      `<label><input type="checkbox" class="inv-perm-chk" value="${esc(k)}" checked> ${esc(lbl)}</label>`
+    ).join("");
+    invModalBg.classList.add("open");
+  }
+  invCloseBtn.onclick = () => invModalBg.classList.remove("open");
+  invSendBtn.onclick = async () => {
+    invErr.textContent = ""; invOk.style.display = "none";
+    const fullName = invName.value.trim(), email = invEmail.value.trim().toLowerCase();
+    const perms = Array.from(document.querySelectorAll(".inv-perm-chk:checked")).map(c => c.value);
+    if (!fullName || !email) return invErr.textContent = "Name and personal email are required.";
+    invSendBtn.disabled = true;
+    invSendBtn.textContent = "Sending...";
+    try {
+      const res = await inviteAdmin(fullName, email, perms);
+      if (!res.ok) return invErr.textContent = res.msg || "Could not send invitation.";
+      invOk.style.display = "";
+      invOk.innerHTML = esc(res.msg) + (res.activationLink ? `<div style="margin-top:8px;word-break:break-all;font-size:.78rem">Activation link: <a href="${esc(res.activationLink)}" target="_blank">${esc(res.activationLink)}</a></div>` : "");
+      await renderAdmins();
+    } finally {
+      invSendBtn.disabled = false;
+      invSendBtn.innerHTML = "Send Invitation &rarr;";
+    }
+  };
+
+  async function renderAuditLogs() {
+    const res = await fetchAuditLogs();
+    if (!res.ok) { panel.innerHTML = `<div class="empty" style="border:0">${esc(res.msg)}</div>`; return; }
+    const logs = res.logs || [];
+    if (!logs.length) { panel.innerHTML = '<div class="empty" style="border:0">No audit records yet.</div>'; return; }
+    panel.innerHTML = '<table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr></thead><tbody>' +
+      logs.map(l => `<tr>
+        <td class="muted">${esc(new Date(l.created_at).toLocaleString("en-IN"))}</td>
+        <td><b>${esc(l.actor_name || "System")}</b><div class="muted">${esc(l.actor_email || "")}</div></td>
+        <td><span class="chip">${esc(l.action)}</span></td>
+        <td>${esc(l.target_type || "-")} #${esc(l.target_id || "-")}</td>
+        <td class="muted" style="max-width:320px;word-break:break-word">${esc(l.details_json || "")}</td>
+      </tr>`).join("") + '</tbody></table>';
+  }
+
+  async function renderEmailLogs() {
+    const res = await fetchEmailLogs();
+    if (!res.ok) { panel.innerHTML = `<div class="empty" style="border:0">${esc(res.msg)}</div>`; return; }
+    const logs = res.logs || [];
+    if (!logs.length) { panel.innerHTML = '<div class="empty" style="border:0">No email logs yet.</div>'; return; }
+    panel.innerHTML = '<table><thead><tr><th>Time</th><th>Recipient</th><th>Type</th><th>Subject</th><th>Status</th></tr></thead><tbody>' +
+      logs.map(l => `<tr>
+        <td class="muted">${esc(new Date(l.created_at).toLocaleString("en-IN"))}</td>
+        <td>${esc(l.recipient_email)}</td>
+        <td><span class="chip">${esc(l.email_type)}</span></td>
+        <td>${esc(l.subject)}${l.error_message ? `<div class="error" style="margin-top:2px">${esc(l.error_message)}</div>` : ""}</td>
+        <td><span class="badge ${esc(l.status)}">${esc(l.status)}</span></td>
+      </tr>`).join("") + '</tbody></table>';
+  }
+
+  (async () => {
+    me = await requireRoleAsync(["faculty", "admin"]);
+    if (!me) return;
+    renderNav("admin");
+    roleTag.textContent = me.isSuperAdmin ? "Super Admin Control" : (me.role === "admin" ? "Admin Control" : "Faculty Review");
+    if (hasPerm(me, "placement:manage")) {
+      quickActions.innerHTML = '<a class="btn btn-gold" href="placement.html">Open Placement &amp; Training Cell &rarr;</a>';
+    }
+    buildTabs();
+    await render();
+  })();
+</script>
+</body></html>

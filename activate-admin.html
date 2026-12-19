@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Activate Admin Account | EGS Chronos</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main class="auth-wrap">
+  <div class="auth-card">
+    <a class="brand-logo" href="index.html"><img src="assets/logo.png" alt="EGS logo"><span>EGS <b>CHRONOS</b></span></a>
+    <div class="eyebrow">Administrator Activation</div>
+    <h1>Set your password.</h1>
+    <p class="muted" id="invMsg">Validating your invitation link...</p>
+
+    <div id="formBox" style="display:none">
+      <div class="hint" id="invDetails" style="margin-bottom:14px"></div>
+      <div class="field"><label>New Password (min 8 characters)</label><input id="pass1" type="password" placeholder="Create strong password"></div>
+      <div class="field"><label>Confirm Password</label><input id="pass2" type="password" placeholder="Repeat password"></div>
+      <button class="btn btn-dark btn-block" id="activateBtn">Activate Admin Account &rarr;</button>
+    </div>
+    <div class="error" id="err"></div>
+  </div>
+</main>
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav(""); renderFooter();
+  const token = new URLSearchParams(location.search).get("token") || "";
+
+  (async () => {
+    if (!token) {
+      invMsg.textContent = "";
+      err.textContent = "Missing invitation token.";
+      return;
+    }
+    const r = await apiFetch("/api/auth/admin-invite/" + encodeURIComponent(token));
+    if (!r.ok) {
+      invMsg.textContent = "";
+      err.textContent = r.msg || "Invalid or expired invitation.";
+      return;
+    }
+    invMsg.textContent = "Complete your administrator account setup below.";
+    invDetails.innerHTML = `<b>${esc(r.invitation.fullName)}</b><br>${esc(r.invitation.email)}<br><small>Assigned permissions: ${esc((r.invitation.permissions || []).join(", ") || "Basic")}</small>`;
+    formBox.style.display = "";
+  })();
+
+  activateBtn.onclick = async () => {
+    err.textContent = "";
+    if (pass1.value.length < 8) return err.textContent = "Password must be at least 8 characters.";
+    if (pass1.value !== pass2.value) return err.textContent = "Passwords do not match.";
+    activateBtn.disabled = true;
+    activateBtn.textContent = "Activating...";
+    try {
+      const r = await apiFetch("/api/auth/admin-invite/accept", {
+        method: "POST",
+        body: { token, password: pass1.value },
+      });
+      if (!r.ok) return err.textContent = r.msg || "Activation failed.";
+      saveSession(r.token, r.user);
+      toast("Admin account activated!");
+      location.href = "admin.html";
+    } finally {
+      activateBtn.disabled = false;
+      activateBtn.innerHTML = "Activate Admin Account &rarr;";
+    }
+  };
+</script>
+</body></html>
+

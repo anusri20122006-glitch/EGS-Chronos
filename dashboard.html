@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>My Dashboard | EGS Chronos</title><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div id="nav"></div>
+<main><div class="container">
+  <div class="page-head">
+    <div class="eyebrow">Student Dashboard</div>
+    <h1 id="hello">Welcome</h1>
+    <p>Manage your academic &amp; placement profile and showcase your verified achievements.</p>
+  </div>
+  <div class="two-col">
+    <div class="card">
+      <div class="side-title">My Profile</div>
+      <div class="field"><label>Register Number</label><input id="pReg" disabled style="background:#f3f6fc"></div>
+      <div class="field"><label>Full name</label><input id="pName"></div>
+      <div class="row2">
+        <div class="field"><label>Department</label><select id="pDept"></select></div>
+        <div class="field"><label>Year</label><select id="pYear"></select></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>Grad. Year</label><input id="pGrad" type="number" min="2024" max="2032"></div>
+        <div class="field"><label>CGPA</label><input id="pCgpa" type="number" step="0.01" min="0" max="10"></div>
+        <div class="field"><label>Backlogs</label><input id="pBacklogs" type="number" min="0" max="20"></div>
+      </div>
+      <div class="field"><label>Phone (optional)</label><input id="pPhone" placeholder="Mobile number"></div>
+      <div class="field"><label>About me</label><textarea id="pAbout" rows="3"></textarea></div>
+      <div class="field"><label>Skills (comma separated)</label><input id="pSkills"></div>
+      <button class="btn btn-dark btn-block" id="saveProfile">Save Profile</button>
+      <a class="btn btn-block" style="margin-top:10px" id="viewPublic">View public profile</a>
+      <a class="btn btn-gold btn-block" style="margin-top:10px" href="placement.html">Placement &amp; Training Cell &rarr;</a>
+    </div>
+    <div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+        <div><div class="side-title" style="margin:0">My Achievements</div><h2 id="achCount" style="font-size:1.5rem">Loading...</h2></div>
+        <button class="btn btn-blue" id="addBtn">+ Add Achievement</button>
+      </div>
+      <div id="achList"></div>
+    </div>
+  </div>
+</div></main>
+
+<div class="modal-bg" id="modalBg"><div class="modal">
+  <h2 id="mTitle">Add Achievement</h2>
+  <p class="muted">New achievements stay "Pending" until faculty verify them. Adding a certificate photo or PDF helps them verify faster.</p>
+  <div class="field"><label>Title</label><input id="aTitle" placeholder="e.g. Smart India Hackathon Finalist"></div>
+  <div class="row2">
+    <div class="field"><label>Category</label><select id="aCat"></select></div>
+    <div class="field"><label>Level</label><select id="aLevel"></select></div>
+  </div>
+  <div class="field"><label>Date</label><input id="aDate" type="date"></div>
+  <div class="field"><label>Description</label><textarea id="aDesc" rows="3"></textarea></div>
+  <div class="field"><label>Tags (comma separated)</label><input id="aTags" placeholder="Python, Team"></div>
+  <div class="field"><label>Original source link (optional but recommended)</label><input id="aUrl" type="url" placeholder="https://..."></div>
+  <div class="field"><label>Certificate / proof photo (optional, recommended)</label>
+    <div class="upload-box" id="upBox">
+      <input type="file" id="aFile" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+      <button type="button" class="btn btn-blue btn-sm" id="upBtn">&#11014; Upload certificate</button>
+      <span class="muted" id="upHint">JPG, PNG, WEBP or PDF (up to 5 MB). You can also drag a file here.</span>
+    </div>
+    <div id="upPreview"></div>
+  </div>
+  <div class="error" id="aErr"></div>
+  <div style="display:flex;gap:10px;margin-top:10px"><button class="btn btn-dark" id="aSave">Save</button><button class="btn" id="aCancel">Cancel</button></div>
+</div></div>
+<div id="footer"></div>
+<script src="js/data.js"></script><script src="js/app.js"></script>
+<script>
+  renderNav("dashboard"); renderFooter();
+  fillSelect(pDept, DEPARTMENTS); fillSelect(pYear, YEARS);
+  fillSelect(aCat, CATEGORIES); fillSelect(aLevel, LEVELS);
+
+  let me = null;
+  let myAchievements = [];
+  let editingId = null;
+  let pickedFile = null;        // newly selected File object
+  let existingCert = null;      // existing certificate from DB when editing
+  let removeCertFlag = false;
+
+  function loadProfileUI(u) {
+    hello.textContent = "Welcome, " + (u.name || "").split(" ")[0] + ".";
+    pReg.value = u.registerNumber || "";
+    pName.value = u.name || "";
+    pDept.value = u.dept || DEPARTMENTS[0];
+    pYear.value = u.year || YEARS[0];
+    pGrad.value = u.graduationYear || 2027;
+    pCgpa.value = u.cgpa != null ? u.cgpa : 0;
+    pBacklogs.value = u.activeBacklogs != null ? u.activeBacklogs : 0;
+    pPhone.value = u.phone || "";
+    pAbout.value = u.about || "";
+    pSkills.value = (u.skills || []).join(", ");
+    viewPublic.href = "profile.html?id=" + u.id;
+  }
+
+  saveProfile.onclick = async () => {
+    if (!pName.value.trim()) return toast("Name cannot be empty");
+    saveProfile.disabled = true;
+    try {
+      const res = await updateMyProfile({
+        name: pName.value.trim(),
+        dept: pDept.value,
+        year: pYear.value,
+        graduationYear: pGrad.value ? Number(pGrad.value) : null,
+        cgpa: pCgpa.value !== "" ? Number(pCgpa.value) : 0,
+        activeBacklogs: pBacklogs.value !== "" ? Number(pBacklogs.value) : 0,
+        phone: pPhone.value.trim(),
+        about: pAbout.value.trim(),
+        skills: pSkills.value.split(",").map(s => s.trim()).filter(Boolean),
+      });
+      if (!res.ok) return toast(res.msg || "Could not save profile");
+      me = currentUser();
+      loadProfileUI(me);
+      renderNav("dashboard");
+      toast("Profile saved");
+    } finally {
+      saveProfile.disabled = false;
+    }
+  };
+
+  async function renderAch() {
+    myAchievements = await fetchMyAchievements();
+    achCount.textContent = myAchievements.length + " milestone" + (myAchievements.length === 1 ? "" : "s");
+    achList.innerHTML = myAchievements.length ? myAchievements.map(a => achievementHTML(a,
+      '<div class="ach-actions"><button class="btn btn-sm" onclick="openModal(' + a.id + ')">Edit</button>' +
+      '<button class="btn btn-sm btn-danger" onclick="removeAch(' + a.id + ')">Delete</button></div>'
+    )).join("") : '<div class="empty">You have not added any achievements yet. Click "+ Add Achievement".</div>';
+  }
+
+  function openModal(id) {
+    editingId = id || null;
+    aErr.textContent = "";
+    pickedFile = null;
+    removeCertFlag = false;
+    const a = id ? myAchievements.find(x => Number(x.id) === Number(id)) : null;
+    mTitle.textContent = a ? "Edit Achievement" : "Add Achievement";
+    aTitle.value = a ? a.title : "";
+    aCat.value = a ? a.category : CATEGORIES[0];
+    aLevel.value = a ? a.level : LEVELS[0];
+    aDate.value = a ? a.date : new Date().toISOString().slice(0, 10);
+    aDesc.value = a ? a.description : "";
+    aTags.value = a ? (a.tags || []).join(", ") : "";
+    aUrl.value = a ? a.sourceUrl : "";
+    existingCert = a && a.certificate ? a.certificate : null;
+    aFile.value = "";
+    renderCertPreview();
+    modalBg.classList.add("open");
+  }
+  function closeModal() { modalBg.classList.remove("open"); }
+
+  async function removeAch(id) {
+    if (!confirm("Delete this achievement?")) return;
+    const res = await deleteAchievement(id);
+    if (!res.ok) return toast(res.msg || "Could not delete");
+    toast("Deleted");
+    await renderAch();
+  }
+
+  function renderCertPreview() {
+    if (pickedFile) {
+      const isPdf = pickedFile.type === "application/pdf";
+      upBtn.innerHTML = "&#8635; Replace file";
+      const previewUrl = isPdf ? "" : URL.createObjectURL(pickedFile);
+      upPreview.innerHTML = '<div class="cert-preview">' +
+        (isPdf ? '<div class="pdf-ico">PDF</div>' : '<img src="' + previewUrl + '" alt="Certificate preview">') +
+        '<div class="info"><b>' + esc(pickedFile.name) + '</b><span class="muted">' + Math.max(1, Math.round(pickedFile.size / 1024)) + ' KB ready to upload</span></div>' +
+        '<button type="button" class="btn btn-sm btn-danger" id="upRemove">Remove</button></div>';
+      document.getElementById("upRemove").onclick = () => { pickedFile = null; aFile.value = ""; renderCertPreview(); };
+      return;
+    }
+    if (existingCert && !removeCertFlag) {
+      const isPdf = existingCert.type === "application/pdf";
+      upBtn.innerHTML = "&#8635; Replace file";
+      upPreview.innerHTML = '<div class="cert-preview">' +
+        (isPdf ? '<div class="pdf-ico">PDF</div>' : '<img src="' + esc(existingCert.url) + '" alt="Certificate preview">') +
+        '<div class="info"><b>' + esc(existingCert.name) + '</b><span class="muted">Uploaded certificate</span></div>' +
+        '<button type="button" class="btn btn-sm btn-danger" id="upRemove">Remove</button></div>';
+      document.getElementById("upRemove").onclick = () => { removeCertFlag = true; renderCertPreview(); };
+      return;
+    }
+    upPreview.innerHTML = "";
+    upBtn.innerHTML = "&#11014; Upload certificate";
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    aErr.textContent = "";
+    const errMsg = validateCertificateFile(file);
+    if (errMsg) { aErr.textContent = errMsg; return; }
+    pickedFile = file;
+    removeCertFlag = false;
+    renderCertPreview();
+  }
+
+  upBtn.onclick = () => aFile.click();
+  aFile.onchange = () => handleFile(aFile.files[0]);
+  ["dragenter", "dragover"].forEach(ev => upBox.addEventListener(ev, e => { e.preventDefault(); upBox.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => upBox.addEventListener(ev, e => { e.preventDefault(); upBox.classList.remove("drag"); }));
+  upBox.addEventListener("drop", e => handleFile(e.dataTransfer.files[0]));
+
+  addBtn.onclick = () => openModal();
+  aCancel.onclick = closeModal;
+
+  aSave.onclick = async () => {
+    aErr.textContent = "";
+    if (!aTitle.value.trim()) return aErr.textContent = "Please enter a title.";
+    if (aUrl.value.trim() && !/^https?:\/\//i.test(aUrl.value.trim())) {
+      return aErr.textContent = "Source link must start with http:// or https://";
+    }
+    const fd = new FormData();
+    fd.append("title", aTitle.value.trim());
+    fd.append("category", aCat.value);
+    fd.append("level", aLevel.value);
+    fd.append("date", aDate.value);
+    fd.append("description", aDesc.value.trim());
+    fd.append("tags", aTags.value);
+    fd.append("sourceUrl", aUrl.value.trim());
+    if (pickedFile) fd.append("certificate", pickedFile);
+    if (editingId && removeCertFlag && !pickedFile) fd.append("removeCertificate", "true");
+
+    aSave.disabled = true;
+    aSave.textContent = "Saving...";
+    try {
+      const res = editingId
+        ? await updateAchievementForm(editingId, fd)
+        : await createAchievementForm(fd);
+      if (!res.ok) return aErr.textContent = res.msg || "Could not save achievement.";
+      toast(editingId ? "Updated - sent for re-verification" : "Achievement submitted");
+      closeModal();
+      await renderAch();
+    } finally {
+      aSave.disabled = false;
+      aSave.textContent = "Save";
+    }
+  };
+
+  (async () => {
+    me = await requireRoleAsync(["student"]);
+    if (!me) return;
+    renderNav("dashboard");
+    loadProfileUI(me);
+    await renderAch();
+  })();
+</script>
+</body></html>

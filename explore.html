@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <title>Explore Talent | EGS Chronos</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <div id="nav"></div>
+  <main>
+    <div class="container">
+      <div class="page-head">
+        <div class="eyebrow">Talent Discovery</div>
+        <h1>Explore college talent.</h1>
+        <p>See what your classmates have achieved. Like, comment and get inspired.</p>
+      </div>
+
+      <div class="explore-layout">
+        <aside class="explore-side">
+          <div class="card me-card" id="meCard"></div>
+          <div class="card side-filters">
+            <div class="side-title">Search &amp; filter</div>
+            <div class="field"><input type="search" id="q" placeholder="Search student, skill, achievement..."></div>
+            <div class="field"><select id="fDept"></select></div>
+            <div class="field"><select id="fCat"></select></div>
+            <div class="field"><select id="fLevel"></select></div>
+            <div class="field"><select id="fYear"></select></div>
+            <div class="field"><select id="fSort">
+                <option value="new">Sort: Latest</option>
+                <option value="liked">Sort: Most liked</option>
+              </select></div>
+            <label class="check"><input type="checkbox" id="fVerified"> Verified achievements only</label>
+            <button class="btn btn-sm btn-block" id="resetF">Clear filters</button>
+          </div>
+        </aside>
+
+        <section>
+          <div class="view-tabs">
+            <button class="tab active" id="tabFeed">Achievements Feed</button>
+            <button class="tab" id="tabStu">Students</button>
+          </div>
+          <div class="count" id="count">Loading...</div>
+          <div id="results"></div>
+          <div class="more-wrap"><button class="btn btn-blue" id="moreBtn" style="display:none">Load more</button></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="footer"></div>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    renderNav("explore"); renderFooter();
+    let me = currentUser();
+    fillSelect(fDept, DEPARTMENTS, "All departments");
+    fillSelect(fCat, CATEGORIES, "All categories");
+    fillSelect(fLevel, LEVELS, "All levels");
+    fillSelect(fYear, YEARS, "All years");
+
+    let view = "feed", shown = 6;
+    let allAchievements = [], allStudents = [];
+    const openComments = new Set();
+    const CAT_ICON = { Certification: "&#127891;", Hackathon: "&#128187;", Internship: "&#128188;", Project: "&#128736;", Research: "&#128300;", Award: "&#127942;", Sports: "&#127941;", Cultural: "&#127917;" };
+    const CAT_HUE = { Certification: 215, Hackathon: 265, Internship: 190, Project: 150, Research: 300, Award: 35, Sports: 12, Cultural: 330 };
+    const ICON_LIKE = '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>';
+    const ICON_CMT = '<svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+    const ICON_SHARE = '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+
+    function renderMe() {
+      if (!me) {
+        meCard.innerHTML = '<div class="cover"></div><div class="avatar" style="background:var(--blue-soft);color:var(--blue)">?</div>' +
+          '<h4>Join the community</h4><p class="muted" style="margin:4px 0 12px">Login to like and comment on achievements.</p>' +
+          '<a class="btn btn-dark btn-sm btn-block" href="login.html">Login</a>' +
+          '<a class="btn btn-sm btn-block" style="margin-top:8px" href="register.html">Create profile</a>';
+        return;
+      }
+      const mine = allAchievements.filter(a => Number(a.userId) === Number(me.id));
+      const got = mine.reduce((n, a) => n + (a.likes || []).length, 0);
+      meCard.innerHTML = '<div class="cover"></div><div class="avatar">' + esc(initials(me.name)) + '</div>' +
+        '<h4>' + esc(me.name) + '</h4><div class="muted">' + esc(me.dept || me.role) + (me.year ? " &middot; " + esc(me.year) : "") + '</div>' +
+        '<div class="me-stats"><div><strong>' + mine.length + '</strong><span>Posts</span></div><div><strong>' + got + '</strong><span>Likes received</span></div></div>' +
+        (me.role === "student" ? '<a class="btn btn-sm btn-blue btn-block" style="margin-top:12px" href="dashboard.html">+ Add achievement</a>' : "");
+    }
+
+    function filteredAchievements() {
+      const q = document.getElementById("q").value.trim().toLowerCase();
+      const dept = fDept.value, cat = fCat.value, lvl = fLevel.value, yr = fYear.value, onlyV = fVerified.checked;
+      const list = allAchievements.filter(a => {
+        if (dept && a.studentDept !== dept) return false;
+        if (yr && a.studentYear !== yr) return false;
+        if (cat && a.category !== cat) return false;
+        if (lvl && a.level !== lvl) return false;
+        if (onlyV && a.status !== "verified") return false;
+        if (q && ![a.studentName, a.studentDept, a.title, a.description, a.category, ...(a.tags || []), ...(a.studentSkills || [])].join(" ").toLowerCase().includes(q)) return false;
+        return true;
+      });
+      list.sort(fSort.value === "liked"
+        ? (a, b) => (b.likes || []).length - (a.likes || []).length || (b.date || "").localeCompare(a.date || "")
+        : (a, b) => (b.date || "").localeCompare(a.date || ""));
+      return list;
+    }
+
+    function commentHTML(a, c) {
+      const canDel = me && (Number(me.id) === Number(c.userId) || me.role === "admin");
+      return '<div class="cmt"><div class="avatar">' + esc(initials(c.userName)) + '</div><div class="cmt-bubble">' +
+        (canDel ? '<button class="del" onclick="removeComment(' + a.id + ',' + c.id + ')">Delete</button>' : "") +
+        '<a href="' + (c.userRole === "student" ? "profile.html?id=" + c.userId : "#") + '">' + esc(c.userName) + '</a><time>' + esc(timeAgo(c.time)) + '</time>' +
+        '<p>' + esc(c.text) + '</p></div></div>';
+    }
+
+    function postHTML(a) {
+      const likes = a.likes || [], comments = a.comments || [];
+      const liked = !!me && likes.some(l => Number(l.userId) === Number(me.id));
+      const open = openComments.has(a.id);
+      const id = a.id;
+      const cert = a.certificate && a.certificate.url ? a.certificate : null;
+      if (cert) certRegistry.set(String(a.id), a);
+      let media;
+      if (cert && cert.type === "application/pdf") {
+        media = '<div class="post-pdf" onclick="viewCertificate(\'' + id + '\')"><div class="pdf-ico">PDF</div><span>Open certificate (PDF) &rarr;</span></div>';
+      } else if (cert) {
+        media = '<img class="post-media" src="' + esc(cert.url) + '" alt="Certificate" onclick="viewCertificate(\'' + id + '\')">';
+      } else {
+        media = '<div class="post-banner" style="--h:' + (CAT_HUE[a.category] || 215) + '"><div><span class="big">' + (CAT_ICON[a.category] || "&#11088;") + '</span><b>' + esc(a.title) + '</b><em>' + esc(a.category) + ' &middot; ' + esc(a.level) + '</em></div></div>';
+      }
+
+      let likeTxt = "Be the first to like this";
+      if (likes.length) {
+        const others = likes.filter(x => !me || Number(x.userId) !== Number(me.id));
+        const names = (liked ? ["You"] : []).concat(others.length ? [others[0].name.split(" ")[0]] : []);
+        const rest = likes.length - names.length;
+        likeTxt = "Liked by <b>" + esc(names.join(", ")) + "</b>" + (rest > 0 ? " and <b>" + rest + " other" + (rest === 1 ? "" : "s") + "</b>" : "");
+      }
+      const last = comments[comments.length - 1];
+      let cmtArea = "";
+      if (open) {
+        cmtArea = '<div class="comments">' + (comments.length ? comments.map(x => commentHTML(a, x)).join("") : '<p class="muted">No comments yet. Start the conversation!</p>') +
+          (me ? '<div class="cmt-new"><div class="avatar">' + esc(initials(me.name)) + '</div><input id="ci-' + id + '" maxlength="300" placeholder="Write a comment..." onkeydown="if(event.key===\'Enter\')submitComment(' + id + ')"><button class="btn btn-blue btn-sm" onclick="submitComment(' + id + ')">Post</button></div>'
+            : '<div class="cmt-login"><a href="login.html">Login</a> to join the conversation.</div>') + '</div>';
+      } else if (last) {
+        cmtArea = '<div class="cmt-preview"><b>' + esc(last.userName) + '</b> ' + esc(last.text.length > 90 ? last.text.slice(0, 90) + "..." : last.text) +
+          (comments.length > 1 ? '<button onclick="toggleComments(' + id + ')">View all ' + comments.length + ' comments</button>' : "") + '</div>';
+      }
+      return '<article class="post" id="post-' + id + '">' +
+        '<div class="post-head"><div class="avatar">' + esc(initials(a.studentName)) + '</div>' +
+        '<div class="post-who"><a href="profile.html?id=' + a.userId + '">' + esc(a.studentName) + '</a><small>' + esc(a.studentDept) + ' &middot; ' + esc(a.studentYear) + '</small><small>' + esc(prettyDate(a.date)) + ' &middot; ' + esc(a.category) + ' &middot; ' + esc(a.level) + '</small></div>' +
+        '<span class="badge ' + esc(a.status) + '">' + statusLabel(a.status) + '</span></div>' +
+        '<div class="post-body"><h3>' + esc(a.title) + '</h3>' + (a.description ? '<p>' + esc(a.description) + '</p>' : "") +
+        ((a.tags || []).length ? '<div class="post-tags">' + a.tags.map(t => '<span class="hash">#' + esc(t.replace(/\s+/g, "")) + '</span>').join("") + '</div>' : "") + '</div>' +
+        media +
+        (a.sourceUrl ? '<div class="post-src"><a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">View original source &rarr;</a></div>' : "") +
+        '<div class="post-stats"><span class="likes">' + (likes.length ? "&#10084;&#65039; " : "") + likeTxt + '</span><button onclick="toggleComments(' + id + ')">' + comments.length + ' comment' + (comments.length === 1 ? "" : "s") + '</button></div>' +
+        '<div class="post-actions">' +
+        '<button class="act' + (liked ? " liked" : "") + '" onclick="likePost(' + id + ')">' + ICON_LIKE + (liked ? "Liked" : "Like") + '</button>' +
+        '<button class="act" onclick="toggleComments(' + id + ')">' + ICON_CMT + 'Comment</button>' +
+        '<button class="act" onclick="sharePost(' + a.userId + ')">' + ICON_SHARE + 'Share</button></div>' +
+        cmtArea + '</article>';
+    }
+
+    function replacePostInCache(updated) {
+      const idx = allAchievements.findIndex(x => Number(x.id) === Number(updated.id));
+      if (idx >= 0) allAchievements[idx] = updated;
+      const el = document.getElementById("post-" + updated.id);
+      if (el) el.outerHTML = postHTML(updated);
+      renderMe();
+    }
+
+    function needLogin() { if (me) return false; toast("Please login to like or comment"); return true; }
+
+    async function likePost(id) {
+      if (needLogin()) return;
+      const res = await toggleLike(id);
+      if (!res.ok) return toast(res.msg || "Could not update like");
+      replacePostInCache(res.achievement);
+    }
+
+    function toggleComments(id) {
+      if (openComments.has(id)) openComments.delete(id); else openComments.add(id);
+      const a = allAchievements.find(x => Number(x.id) === Number(id));
+      if (a) replacePostInCache(a);
+      const i = document.getElementById("ci-" + id); if (i) i.focus();
+    }
+
+    async function submitComment(id) {
+      if (needLogin()) return;
+      const i = document.getElementById("ci-" + id);
+      if (!i || !i.value.trim()) return;
+      const res = await addComment(id, i.value.trim());
+      if (!res.ok) return toast(res.msg || "Could not post comment");
+      openComments.add(id);
+      replacePostInCache(res.achievement);
+      const n = document.getElementById("ci-" + id); if (n) n.focus();
+    }
+
+    async function removeComment(aid, cid) {
+      if (!confirm("Delete this comment?")) return;
+      const res = await deleteComment(aid, cid);
+      if (!res.ok) return toast(res.msg || "Could not delete comment");
+      replacePostInCache(res.achievement);
+    }
+
+    function sharePost(studentId) {
+      const url = new URL("profile.html?id=" + studentId, location.href).href;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast("Profile link copied"), () => toast(url));
+      else toast(url);
+    }
+
+    function studentsHTML(list) {
+      return '<div class="grid two">' + list.map(s => {
+        return '<div class="card person"><div class="person-top"><div class="avatar">' + esc(initials(s.name)) + '</div>' +
+          '<div><h3>' + esc(s.name) + '</h3><div class="muted">' + esc(s.dept) + ' &middot; ' + esc(s.year) + '</div></div></div>' +
+          '<div class="chips">' + (s.skills || []).slice(0, 4).map(k => '<span class="chip">' + esc(k) + '</span>').join("") + '</div>' +
+          '<div class="muted">' + s.achievementCount + ' achievement' + (s.achievementCount === 1 ? "" : "s") + ' &middot; ' + s.verifiedCount + ' verified</div>' +
+          '<a class="btn btn-block" href="profile.html?id=' + s.id + '">View Profile &rarr;</a></div>';
+      }).join("") + '</div>';
+    }
+
+    function render() {
+      const posts = filteredAchievements();
+      if (view === "feed") {
+        count.textContent = posts.length + " post" + (posts.length === 1 ? "" : "s");
+        results.innerHTML = posts.length ? '<div class="feed">' + posts.slice(0, shown).map(postHTML).join("") + '</div>'
+          : '<div class="empty">No achievements match your search. Try clearing a filter.</div>';
+        moreBtn.style.display = posts.length > shown ? "" : "none";
+      } else {
+        const ids = new Set(posts.map(a => Number(a.userId)));
+        const noAchFilter = !fCat.value && !fLevel.value && !fVerified.checked;
+        const list = allStudents.filter(s => ids.has(Number(s.id)) || (noAchFilter && matchStudent(s)));
+        count.textContent = list.length + " student" + (list.length === 1 ? "" : "s") + " found";
+        results.innerHTML = list.length ? studentsHTML(list) : '<div class="empty">No students match your search.</div>';
+        moreBtn.style.display = "none";
+      }
+    }
+    function matchStudent(s) {
+      const q = q_.value.trim().toLowerCase();
+      return (!fDept.value || s.dept === fDept.value) && (!fYear.value || s.year === fYear.value) &&
+        (!q || [s.name, s.dept, s.about, ...(s.skills || [])].join(" ").toLowerCase().includes(q));
+    }
+    const q_ = document.getElementById("q");
+
+    ["q", "fDept", "fCat", "fLevel", "fYear", "fSort", "fVerified"].forEach(id => document.getElementById(id).addEventListener("input", () => { shown = 6; render(); }));
+    moreBtn.onclick = () => { shown += 6; render(); };
+    resetF.onclick = () => { q_.value = ""; fDept.value = fCat.value = fLevel.value = fYear.value = ""; fVerified.checked = false; fSort.value = "new"; shown = 6; render(); };
+    tabFeed.onclick = () => { view = "feed"; tabFeed.classList.add("active"); tabStu.classList.remove("active"); render(); };
+    tabStu.onclick = () => { view = "students"; tabStu.classList.add("active"); tabFeed.classList.remove("active"); render(); };
+
+    (async () => {
+      if (getToken()) { me = await refreshSession(); renderNav("explore"); }
+      const [achs, studs] = await Promise.all([fetchAchievements(), fetchStudents()]);
+      allAchievements = achs;
+      allStudents = studs;
+      renderMe();
+      render();
+    })();
+  </script>
+</body>
+
+</html>
